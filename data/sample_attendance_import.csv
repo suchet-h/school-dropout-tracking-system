@@ -1,0 +1,6 @@
+admission_number,attendance_date,status,remarks
+ADM2025001,2025-09-15,Present,
+ADM2025002,2025-09-15,Absent,Parent contacted
+ADM2025003,2025-09-15,Late,Bus delayed by 10 mins
+ADM2025004,2025-09-15,Present,
+ADM2025005,2025-09-15,Present,

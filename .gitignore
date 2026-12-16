@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+env/
+
+# Secrets & Environment
+.env
+.streamlit/secrets.toml
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Generated exports / temporary files
+*.pdf
+*.xlsx
+!data/*.csv
