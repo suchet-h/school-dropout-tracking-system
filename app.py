@@ -6,245 +6,404 @@ from modules.student_dashboard import render_student_portal
 from modules.teacher_dashboard import render_teacher_portal
 
 st.set_page_config(
-    page_title="EduGuard VTU | Student Attendance & Dropout Prevention",
+    page_title="EduGuard ERP | VTU Student Retention & Attendance Portal",
     page_icon="🎓",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
 
-def _inject_custom_css() -> None:
-    st.markdown(
+def inject_erp_css(is_authenticated: bool) -> None:
+    sidebar_css = (
         """
+        section[data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #0B132B 0%, #111C44 100%) !important;
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        section[data-testid="stSidebar"] * {
+            color: #E2E8F0;
+        }
+        section[data-testid="stSidebar"] .stRadio > label {
+            color: #94A3B8 !important;
+            font-size: 0.72rem !important;
+            font-weight: 700 !important;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-top: 0.5rem;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label {
+            padding: 0.52rem 0.75rem;
+            border-radius: 10px;
+            margin-bottom: 2px;
+            transition: background 0.15s ease;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] label:hover {
+            background: rgba(255, 255, 255, 0.08);
+        }
+        section[data-testid="stSidebar"] button {
+            background: rgba(255, 255, 255, 0.09) !important;
+            color: #FFFFFF !important;
+            border: 1px solid rgba(255, 255, 255, 0.18) !important;
+            border-radius: 10px !important;
+        }
+        section[data-testid="stSidebar"] button:hover {
+            background: rgba(255, 255, 255, 0.16) !important;
+        }
+        """
+        if is_authenticated
+        else """
+        section[data-testid="stSidebar"] { display: none; }
+        """
+    )
+
+    st.markdown(
+        f"""
         <style>
-        .block-container {
-            padding-top: 1.4rem;
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+
+        html, body, [class*="css"], .stApp {{
+            font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif !important;
+            background-color: #F3F6FC !important;
+            color: #0F172A;
+        }}
+
+        #MainMenu, footer, [data-testid="stAppDeployButton"] {{
+            visibility: hidden !important;
+            height: 0 !important;
+        }}
+
+        header[data-testid="stHeader"] {{
+            background: transparent !important;
+        }}
+
+        .block-container {{
+            padding-top: {'1.2rem' if is_authenticated else '1.8rem'};
             padding-bottom: 2.5rem;
-            max-width: 1220px;
-        }
-        .vtu-hero {
-            background: linear-gradient(125deg, #0F172A 0%, #1E3A8A 55%, #2563EB 100%);
+            max-width: 1280px;
+        }}
+
+        {sidebar_css}
+
+        /* Split-screen ERP Login Brand Panel */
+        .erp-brand-panel {{
+            background: linear-gradient(135deg, #0B132B 0%, #1D3557 52%, #1E40AF 100%);
+            border-radius: 22px;
+            padding: 2.6rem 2.5rem;
             color: #FFFFFF;
-            padding: 2.2rem 2.4rem;
-            border-radius: 18px;
-            margin-bottom: 1.5rem;
-            box-shadow: 0 14px 30px rgba(15, 23, 42, 0.16);
-        }
-        .vtu-badges {
+            box-shadow: 0 22px 45px rgba(15, 23, 42, 0.18);
+            position: relative;
+            overflow: hidden;
+        }}
+        .erp-brand-row {{
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-bottom: 0.9rem;
-        }
-        .vtu-badge {
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 1.6rem;
+        }}
+        .erp-crest {{
+            width: 52px;
+            height: 52px;
+            border-radius: 14px;
             background: rgba(255, 255, 255, 0.14);
-            border: 1px solid rgba(255, 255, 255, 0.24);
-            color: #F8FAFC;
-            font-size: 0.76rem;
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }}
+        .erp-org {{
+            font-size: 0.78rem;
             font-weight: 700;
-            padding: 4px 11px;
-            border-radius: 999px;
-            letter-spacing: 0.03em;
-        }
-        .vtu-hero-title {
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #93C5FD;
+        }}
+        .erp-title {{
+            font-size: 1.35rem;
+            font-weight: 800;
+            color: #FFFFFF;
+            margin-top: 2px;
+        }}
+        .erp-headline {{
             font-size: 2.05rem;
             font-weight: 800;
-            line-height: 1.2;
-            margin: 0;
-        }
-        .vtu-hero-sub {
-            font-size: 1.02rem;
-            color: #E2E8F0;
-            margin-top: 0.5rem;
-            max-width: 780px;
-        }
-        .feature-pill {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 0.95rem 1rem;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
-            height: 100%;
-        }
-        .feature-pill-title {
-            font-size: 0.92rem;
-            font-weight: 700;
-            color: #0F172A;
-            margin-bottom: 0.25rem;
-        }
-        .feature-pill-desc {
-            font-size: 0.8rem;
-            color: #475569;
-            line-height: 1.35;
-        }
-        .kpi-card {
-            background: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            border-radius: 12px;
-            padding: 1rem 1.1rem;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+            line-height: 1.22;
             margin-bottom: 0.75rem;
-        }
-        .kpi-title {
+            letter-spacing: -0.02em;
+        }}
+        .erp-desc {{
+            font-size: 0.96rem;
+            color: #CBD5E1;
+            line-height: 1.55;
+            margin-bottom: 1.65rem;
+        }}
+        .erp-grid {{
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }}
+        .erp-mini-card {{
+            background: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 14px;
+            padding: 0.95rem 1rem;
+        }}
+        .erp-mini-title {{
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #FFFFFF;
+            margin-bottom: 3px;
+        }}
+        .erp-mini-text {{
+            font-size: 0.76rem;
+            color: #CBD5E1;
+            line-height: 1.35;
+        }}
+        .erp-footer-strip {{
+            margin-top: 1.5rem;
+            padding-top: 1rem;
+            border-top: 1px solid rgba(255, 255, 255, 0.14);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
             font-size: 0.78rem;
+            color: #BFDBFE;
+            font-weight: 600;
+        }}
+
+        /* Dashboard Top Executive Header */
+        .dash-topbar {{
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 16px;
+            padding: 1.15rem 1.5rem;
+            margin-bottom: 1.15rem;
+            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+        }}
+        .dash-topbar-title {{
+            font-size: 1.45rem;
+            font-weight: 800;
+            color: #0F172A;
+            margin: 0;
+            letter-spacing: -0.015em;
+        }}
+        .dash-topbar-sub {{
+            font-size: 0.84rem;
+            color: #64748B;
+            margin-top: 2px;
+        }}
+        .dash-pill-row {{
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }}
+        .dash-pill {{
+            background: #EFF6FF;
+            color: #1D4ED8;
+            border: 1px solid #BFDBFE;
+            font-size: 0.76rem;
+            font-weight: 700;
+            padding: 5px 12px;
+            border-radius: 999px;
+        }}
+        .dash-pill-green {{
+            background: #ECFDF5;
+            color: #047857;
+            border: 1px solid #A7F3D0;
+        }}
+
+        /* Elevated KPI Cards */
+        .kpi-card {{
+            background: #FFFFFF;
+            border: 1px solid #E2E8F0;
+            border-radius: 15px;
+            padding: 1.05rem 1.15rem;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+            margin-bottom: 0.75rem;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }}
+        .kpi-card:hover {{
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.07);
+        }}
+        .kpi-title {{
+            font-size: 0.72rem;
             font-weight: 700;
             text-transform: uppercase;
             color: #64748B;
-            letter-spacing: 0.04em;
-        }
-        .kpi-value {
-            font-size: 1.85rem;
+            letter-spacing: 0.06em;
+        }}
+        .kpi-value {{
+            font-size: 1.9rem;
             font-weight: 800;
             color: #0F172A;
             margin: 0.25rem 0;
-        }
-        .kpi-sub {
-            font-size: 0.8rem;
+            letter-spacing: -0.02em;
+        }}
+        .kpi-sub {{
+            font-size: 0.78rem;
             color: #475569;
-        }
-        .sidebar-user-card {
-            background: #F1F5F9;
-            border-left: 4px solid #1E40AF;
-            padding: 0.85rem 0.9rem;
-            border-radius: 8px;
-            margin-bottom: 1rem;
-        }
+            font-weight: 500;
+        }}
+
+        .sidebar-user-card {{
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            border-left: 4px solid #3B82F6;
+            padding: 0.9rem 0.95rem;
+            border-radius: 12px;
+            margin-bottom: 0.9rem;
+        }}
+
+        /* Crisp rounded buttons & containers */
+        div[data-testid="stVerticalBlockBorderWrapper"] {{
+            background: #FFFFFF;
+            border-radius: 18px !important;
+            border: 1px solid #E2E8F0 !important;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.06);
+            padding: 0.35rem;
+        }}
+        .stButton > button, .stFormSubmitButton > button {{
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+            padding-top: 0.55rem !important;
+            padding-bottom: 0.55rem !important;
+        }}
         </style>
         """,
         unsafe_allow_html=True,
     )
 
 
-def _render_home_header() -> None:
-    st.markdown(
-        """
-        <div class="vtu-hero">
-            <div class="vtu-badges">
-                <span class="vtu-badge">VTU 75% ATTENDANCE MANDATE</span>
-                <span class="vtu-badge">ROW-LEVEL SECURITY (RLS)</span>
-                <span class="vtu-badge">EXPLAINABLE EARLY WARNING</span>
+def _render_erp_login() -> None:
+    if "login_role" not in st.session_state:
+        st.session_state["login_role"] = "teacher"
+
+    col_left, col_right = st.columns([1.35, 1.0], gap="large")
+
+    with col_left:
+        st.markdown(
+            """
+            <div class="erp-brand-panel">
+                <div class="erp-brand-row">
+                    <div class="erp-crest">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M22 10v6M2 10l10-5 10 5-10 5z"/>
+                            <path d="M6 12v5c3 3 9 3 12 0v-5"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="erp-org">VTU Academic Mentoring &amp; Attendance ERP</div>
+                        <div class="erp-title">EduGuard Campus Portal</div>
+                    </div>
+                </div>
+                <div class="erp-headline">Early Dropout Prevention &amp; Attendance Intelligence</div>
+                <div class="erp-desc">
+                    Unified institutional portal built for VTU engineering departments to monitor daily attendance, enforce the 75% exam eligibility mandate, detect early dropout risks, and coordinate timely parent interventions.
+                </div>
+                <div class="erp-grid">
+                    <div class="erp-mini-card">
+                        <div class="erp-mini-title">📊 Faculty Command Center</div>
+                        <div class="erp-mini-text">Live USN attendance marking, branch comparisons, IA signals, and PDF/Excel reporting.</div>
+                    </div>
+                    <div class="erp-mini-card">
+                        <div class="erp-mini-title">🚨 Explainable Risk Engine</div>
+                        <div class="erp-mini-text">Transparent Safe, Warning, At Risk &amp; Critical classifications with mentor overrides.</div>
+                    </div>
+                    <div class="erp-mini-card">
+                        <div class="erp-mini-title">🎓 Student Self-Service</div>
+                        <div class="erp-mini-text">Real-time 75% eligibility status, recovery class calculator, and mentor notices.</div>
+                    </div>
+                    <div class="erp-mini-card">
+                        <div class="erp-mini-title">🔒 Supabase RLS Security</div>
+                        <div class="erp-mini-text">Row-Level Security ensures every student only accesses their own USN records.</div>
+                    </div>
+                </div>
+                <div class="erp-footer-strip">
+                    <span>✓ VTU USN Ready</span>
+                    <span>✓ Bulk CSV/Excel Cleaner</span>
+                    <span>✓ Real-Time Teacher-Student Sync</span>
+                </div>
             </div>
-            <div class="vtu-hero-title">🎓 EduGuard — Student Attendance & Dropout Prevention Portal</div>
-            <div class="vtu-hero-sub">
-                Real-time attendance monitoring, USN cohort analytics, explainable dropout-risk alerts, and parent follow-up tracking for faculty mentors and students.
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+            """,
+            unsafe_allow_html=True,
+        )
 
-
-def _render_role_selector() -> None:
-    st.markdown("### Select Your Portal to Sign In")
-    st.caption("Choose whether you are signing in as a **Faculty Mentor / Teacher** or as a **VTU Student**.")
-
-    col_t, col_s = st.columns(2, gap="large")
-
-    with col_t:
+    with col_right:
         with st.container(border=True):
-            st.markdown("#### 👩‍🏫 Teacher / Faculty Mentor Portal")
-            st.write(
-                "Manage VTU USNs, mark daily class attendance, clean & import cohort CSV/Excel datasets, inspect dropout-risk alerts, schedule parent follow-ups, and generate PDF reports."
-            )
+            st.markdown("#### Sign In to Your Account")
+            st.caption("Select your faction (`Teacher / Staff` or `Student`) and enter your portal credentials.")
+
+            if not SUPABASE_URL or not SUPABASE_ANON_KEY:
+                st.error("Missing SUPABASE_URL or SUPABASE_ANON_KEY in Streamlit Secrets.")
+                st.stop()
+
+            cur_role = st.session_state["login_role"]
+            b_col1, b_col2 = st.columns(2)
+            with b_col1:
+                if st.button(
+                    "👩‍🏫 Teacher / Staff",
+                    type="primary" if cur_role == "teacher" else "secondary",
+                    use_container_width=True,
+                    key="btn_role_teacher",
+                ):
+                    st.session_state["login_role"] = "teacher"
+                    st.rerun()
+            with b_col2:
+                if st.button(
+                    "🎓 Student",
+                    type="primary" if cur_role == "student" else "secondary",
+                    use_container_width=True,
+                    key="btn_role_student",
+                ):
+                    st.session_state["login_role"] = "student"
+                    st.rerun()
+
+            is_teacher = st.session_state["login_role"] == "teacher"
+            role_label = "Faculty Mentor / Teacher" if is_teacher else "VTU Student"
+            placeholder = "teacher@demo-school" if is_teacher else "aarav@demo-school"
+
             st.markdown(
-                "- Bulk daily attendance & audit trail\n"
-                "- Rule-based Risk Engine (`Safe` to `Critical`)\n"
-                "- Parent follow-ups & downloadable PDFs"
+                f"<div style='font-size:0.82rem;color:#1E40AF;font-weight:700;margin:0.5rem 0 0.25rem 0;'>Active Portal: {role_label}</div>",
+                unsafe_allow_html=True,
             )
-            if st.button("Continue as Teacher →", type="primary", use_container_width=True, key="choose_teacher"):
-                st.session_state["selected_portal"] = "teacher"
-                st.rerun()
 
-    with col_s:
-        with st.container(border=True):
-            st.markdown("#### 🎓 Student Self-Service Portal")
-            st.write(
-                "Monitor your personal VTU attendance percentage, check 75% exam eligibility, calculate recovery classes needed, and view mentor follow-up notices in read-only mode."
-            )
-            st.markdown(
-                "- Real-time personal attendance & IA metrics\n"
-                "- 75% eligibility & recovery class calculator\n"
-                "- Strictly isolated read-only USN access"
-            )
-            if st.button("Continue as Student →", type="primary", use_container_width=True, key="choose_student"):
-                st.session_state["selected_portal"] = "student"
-                st.rerun()
-
-
-def _render_selected_login(role_choice: str) -> None:
-    is_teacher = role_choice == "teacher"
-    title = "👩‍🏫 Teacher / Faculty Mentor Login" if is_teacher else "🎓 VTU Student Portal Login"
-    placeholder = "teacher@demo-school" if is_teacher else "aarav@demo-school"
-    demo_hint = (
-        "**Demo Faculty:** `teacher@demo-school` | Password: `admin123`"
-        if is_teacher
-        else "**Demo Students:** `aarav@demo-school` (Eligible 93.8%) or `diya@demo-school` (Critical 57.6%) | Password: `admin123`"
-    )
-
-    _, center_col, _ = st.columns([1, 1.5, 1])
-    with center_col:
-        if st.button("← Switch Role (Teacher / Student)", key="switch_role_btn"):
-            st.session_state["selected_portal"] = None
-            st.rerun()
-
-        with st.container(border=True):
-            st.subheader(title)
-            st.caption("Enter your institutional login ID (short IDs like `aarav@demo-school` or `aarav` are supported).")
-            with st.form(f"{role_choice}_login_form"):
-                email_in = st.text_input("Login ID / Email", placeholder=placeholder)
+            with st.form("erp_login_form", clear_on_submit=False):
+                email_in = st.text_input("Institutional ID / Email", placeholder=placeholder)
                 pass_in = st.text_input("Password", type="password", placeholder="Enter password")
-                submitted = st.form_submit_button(
-                    f"Sign In to {'Teacher' if is_teacher else 'Student'} Portal",
+                submit_btn = st.form_submit_button(
+                    f"Sign In as {'Teacher' if is_teacher else 'Student'}",
                     type="primary",
                     use_container_width=True,
                 )
-                if submitted:
-                    ok, msg = login_with_role(email_in, pass_in, role_choice)
+                if submit_btn:
+                    ok, msg = login_with_role(email_in, pass_in, st.session_state["login_role"])
                     if ok:
                         st.rerun()
                     else:
                         st.error(msg)
 
-            st.info(demo_hint)
-
-
-def _render_login_page() -> None:
-    _render_home_header()
-
-    if not SUPABASE_URL or not SUPABASE_ANON_KEY:
-        st.error(
-            "Supabase credentials are missing. Set SUPABASE_URL and SUPABASE_ANON_KEY in .streamlit/secrets.toml or Streamlit Cloud Secrets."
-        )
-        st.stop()
-
-    f1, f2, f3, f4 = st.columns(4)
-    pillars = [
-        ("📊 Live VTU Analytics", "Track working days, attendance %, and branch comparisons dynamically."),
-        ("🚨 Explainable Risk", "Transparent rules detect consecutive absences, IA drops, and 75% risk."),
-        ("📞 Mentor Follow-ups", "Log parent calls, counselling sessions, and overdue intervention queues."),
-        ("🔒 Database RLS", "Supabase Auth + PostgreSQL Row Level Security isolate every student USN."),
-    ]
-    for col, (t, d) in zip((f1, f2, f3, f4), pillars):
-        with col:
-            st.markdown(
-                f'<div class="feature-pill"><div class="feature-pill-title">{t}</div><div class="feature-pill-desc">{d}</div></div>',
-                unsafe_allow_html=True,
-            )
-
-    st.markdown("<div style='height: 1rem;'></div>", unsafe_allow_html=True)
-
-    selected = st.session_state.get("selected_portal")
-    if selected in ("teacher", "student"):
-        _render_selected_login(selected)
-    else:
-        _render_role_selector()
+            with st.expander("Demo Credentials (VTU Synthetic Accounts)"):
+                st.markdown(
+                    """
+                    - **Teacher / Staff:** `teacher@demo-school` | Pass: `admin123`
+                    - **Student (Eligible 93.8%):** `aarav@demo-school` | Pass: `admin123`
+                    - **Student (Critical 57.6%):** `diya@demo-school` | Pass: `admin123`
+                    """
+                )
 
 
 def main() -> None:
-    _inject_custom_css()
+    is_auth = bool(st.session_state.get("authenticated"))
+    inject_erp_css(is_auth)
 
-    if not st.session_state.get("authenticated"):
-        _render_login_page()
+    if not is_auth:
+        _render_erp_login()
         return
 
     role = st.session_state.get("role")
@@ -256,11 +415,22 @@ def main() -> None:
         return
 
     with st.sidebar:
-        st.markdown("### 🎓 EduGuard VTU")
-        if st.button("Sign Out", type="secondary", use_container_width=True):
+        st.markdown(
+            """
+            <div style="display:flex;align-items:center;gap:10px;padding:0.35rem 0 0.75rem 0;">
+                <div style="background:#2563EB;width:34px;height:34px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-weight:800;color:#FFF;">E</div>
+                <div>
+                    <div style="font-size:1.05rem;font-weight:800;color:#FFFFFF;line-height:1.1;">EduGuard ERP</div>
+                    <div style="font-size:0.7rem;color:#93C5FD;font-weight:600;">VTU Retention Suite</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
+        if st.button("Sign Out", use_container_width=True, key="erp_signout"):
             logout()
             st.rerun()
-        st.markdown("---")
+        st.markdown("<hr style='border-color:rgba(255,255,255,0.12);margin:0.75rem 0;'>", unsafe_allow_html=True)
 
     if role == "teacher":
         render_teacher_portal(profile)

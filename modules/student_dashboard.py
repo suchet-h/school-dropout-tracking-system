@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Any, Dict
 import pandas as pd
 import plotly.express as px
@@ -19,17 +20,17 @@ def render_student_portal(student_profile: Dict[str, Any]) -> None:
     st.sidebar.markdown(
         f"""
         <div class="sidebar-user-card">
-            <div style="font-size:0.75rem;text-transform:uppercase;color:#64748B;font-weight:700;">VTU Student Portal</div>
-            <div style="font-size:1.05rem;font-weight:700;color:#0F172A;margin-top:2px;">{student_profile['full_name']}</div>
-            <div style="font-size:0.82rem;color:#475569;">USN: {student_profile['admission_number']}</div>
-            <div style="font-size:0.82rem;color:#475569;">Branch/Sem: {class_label}</div>
+            <div style="font-size:0.68rem;text-transform:uppercase;color:#93C5FD;font-weight:700;letter-spacing:0.06em;">Student Account</div>
+            <div style="font-size:1.02rem;font-weight:700;color:#FFFFFF;margin-top:3px;">{student_profile['full_name']}</div>
+            <div style="font-size:0.78rem;color:#CBD5E1;margin-top:2px;">USN: <b>{student_profile['admission_number']}</b></div>
+            <div style="font-size:0.76rem;color:#94A3B8;">{class_label}</div>
         </div>
         """,
         unsafe_allow_html=True,
     )
 
     nav = st.sidebar.radio(
-        "My Portal",
+        "Student Menu",
         ["My Attendance Overview", "Monthly & Daily History", "Teacher Follow-ups & Notices"],
     )
 
@@ -70,13 +71,26 @@ def _student_overview(
     working_att: pd.DataFrame,
     notifications_df: pd.DataFrame,
 ) -> None:
-    st.title(f"Welcome, {student_profile['full_name']}")
-    st.caption(
-        f"{settings['school_name']} | VTU USN: {student_profile['admission_number']} | {class_label}"
-    )
-
     threshold = settings["eligibility_threshold"]
     pct = metrics["attendance_pct"]
+    elig_pill = "ELIGIBLE (>= 75%)" if metrics["eligible"] else "BELOW 75% MANDATE"
+    pill_extra = "dash-pill-green" if metrics["eligible"] else ""
+
+    st.markdown(
+        f"""
+        <div class="dash-topbar">
+            <div>
+                <div class="dash-topbar-title">Welcome back, {student_profile['full_name']}</div>
+                <div class="dash-topbar-sub">{settings['school_name']} &bull; USN: <b>{student_profile['admission_number']}</b> &bull; {class_label}</div>
+            </div>
+            <div class="dash-pill-row">
+                <span class="dash-pill {pill_extra}">{elig_pill}</span>
+                <span class="dash-pill">{date.today().strftime('%d %b %Y')}</span>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     if metrics["total_working_days"] == 0:
         st.info("No working-day attendance records have been posted yet.")
@@ -154,83 +168,115 @@ def _student_overview(
         if asg_val is not None:
             a2.metric("Assignment Completion", f"{float(asg_val):.1f}%")
 
-    st.markdown("---")
     col_l, col_r = st.columns([2, 1])
     with col_l:
-        st.subheader("Monthly Attendance Trend")
-        monthly_df = att_mod.build_monthly_summary(working_att, settings)
-        if monthly_df.empty:
-            st.info("Cohort baseline loaded. Daily monthly breakdown will populate as new daily sessions are marked.")
-        else:
-            fig = px.bar(
-                monthly_df,
-                x="Month",
-                y="Attendance %",
-                text=monthly_df["Attendance %"].map(lambda v: f"{v:.1f}%"),
-                template="plotly_white",
-            )
-            fig.add_hline(y=threshold, line_dash="dash", line_color="#DC2626", annotation_text=f"Target {threshold:.0f}%")
-            fig.update_yaxes(range=[0, 105])
-            fig.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
-            st.plotly_chart(fig, use_container_width=True)
+        with st.container(border=True):
+            st.subheader("Monthly Attendance Trend")
+            monthly_df = att_mod.build_monthly_summary(working_att, settings)
+            if monthly_df.empty:
+                st.info("Cohort baseline loaded. Daily monthly breakdown will populate as new daily sessions are marked.")
+            else:
+                fig = px.bar(
+                    monthly_df,
+                    x="Month",
+                    y="Attendance %",
+                    text=monthly_df["Attendance %"].map(lambda v: f"{v:.1f}%"),
+                    template="plotly_white",
+                    color_discrete_sequence=["#2563EB"],
+                )
+                fig.add_hline(y=threshold, line_dash="dash", line_color="#DC2626", annotation_text=f"Target {threshold:.0f}%")
+                fig.update_yaxes(range=[0, 105])
+                fig.update_layout(height=300, margin=dict(l=10, r=10, t=20, b=10))
+                st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False})
 
     with col_r:
-        st.subheader("Day Breakdown")
-        pie_df = pd.DataFrame(
-            {
-                "Status": ["Present", "Absent", "Late"],
-                "Days": [metrics["present_days"], metrics["absent_days"], metrics["late_days"]],
-            }
-        )
-        fig_p = px.pie(
-            pie_df,
-            names="Status",
-            values="Days",
-            hole=0.45,
-            color="Status",
-            color_discrete_map={"Present": "#16A34A", "Absent": "#DC2626", "Late": "#D97706"},
-            template="plotly_white",
-        )
-        fig_p.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
-        st.plotly_chart(fig_p, use_container_width=True)
+        with st.container(border=True):
+            st.subheader("Day Breakdown")
+            pie_df = pd.DataFrame(
+                {
+                    "Status": ["Present", "Absent", "Late"],
+                    "Days": [metrics["present_days"], metrics["absent_days"], metrics["late_days"]],
+                }
+            )
+            fig_p = px.pie(
+                pie_df,
+                names="Status",
+                values="Days",
+                hole=0.52,
+                color="Status",
+                color_discrete_map={"Present": "#16A34A", "Absent": "#DC2626", "Late": "#D97706"},
+                template="plotly_white",
+            )
+            fig_p.update_layout(height=300, margin=dict(l=10, r=10, t=20, b=10))
+            st.plotly_chart(fig_p, use_container_width=True, config={"displayModeBar": False})
 
-    st.subheader("Attendance & Eligibility Factors")
-    for r in reasons:
-        st.write(f"- {r}")
+    with st.container(border=True):
+        st.subheader("Attendance & Eligibility Assessment Factors")
+        for r in reasons:
+            st.write(f"- {r}")
 
     if not notifications_df.empty:
         unread = notifications_df[~notifications_df["is_read"]]
         if not unread.empty:
-            st.info(f"You have **{len(unread)} unread teacher notification(s)**. Open 'Teacher Follow-ups & Notices' to review.")
+            st.info(f"You have **{len(unread)} unread mentor notification(s)**. Open 'Teacher Follow-ups & Notices' to review.")
 
 
 def _student_history(settings: Dict[str, Any], working_att: pd.DataFrame) -> None:
-    st.title("Monthly & Daily Attendance History")
+    st.markdown(
+        """
+        <div class="dash-topbar">
+            <div>
+                <div class="dash-topbar-title">Monthly &amp; Daily Attendance History</div>
+                <div class="dash-topbar-sub">Read-only verified attendance ledger</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     if working_att.empty:
         st.info("No daily attendance entries logged yet (only semester baseline summary is active).")
         return
 
-    st.subheader("Monthly Summary")
-    monthly_df = att_mod.build_monthly_summary(working_att, settings)
-    st.dataframe(monthly_df, use_container_width=True, hide_index=True)
+    with st.container(border=True):
+        st.subheader("Monthly Summary")
+        monthly_df = att_mod.build_monthly_summary(working_att, settings)
+        st.dataframe(
+            monthly_df,
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "Attendance %": st.column_config.ProgressColumn("Attendance %", format="%.1f%%", min_value=0, max_value=100),
+            },
+        )
 
-    st.subheader("Daily Attendance Log (Read-Only)")
-    df_disp = working_att.copy()
-    df_disp["Month"] = pd.to_datetime(df_disp["attendance_date_dt"]).dt.strftime("%b %Y")
-    months = ["All Months"] + df_disp["Month"].unique().tolist()
-    sel_m = st.selectbox("Filter by Month", months)
-    if sel_m != "All Months":
-        df_disp = df_disp[df_disp["Month"] == sel_m]
+    with st.container(border=True):
+        st.subheader("Daily Attendance Log (Read-Only)")
+        df_disp = working_att.copy()
+        df_disp["Month"] = pd.to_datetime(df_disp["attendance_date_dt"]).dt.strftime("%b %Y")
+        months = ["All Months"] + df_disp["Month"].unique().tolist()
+        sel_m = st.selectbox("Filter by Month", months)
+        if sel_m != "All Months":
+            df_disp = df_disp[df_disp["Month"] == sel_m]
 
-    st.dataframe(
-        df_disp.sort_values("attendance_date", ascending=False)[["attendance_date", "status", "remarks"]],
-        use_container_width=True,
-        hide_index=True,
-    )
+        st.dataframe(
+            df_disp.sort_values("attendance_date", ascending=False)[["attendance_date", "status", "remarks"]],
+            use_container_width=True,
+            hide_index=True,
+        )
 
 
 def _student_followups_notices(followups_df: pd.DataFrame, notifications_df: pd.DataFrame) -> None:
-    st.title("Teacher Follow-ups & Notifications")
+    st.markdown(
+        """
+        <div class="dash-topbar">
+            <div>
+                <div class="dash-topbar-title">Mentor Follow-ups &amp; Notices</div>
+                <div class="dash-topbar-sub">Direct advisories and scheduled counselling actions from faculty</div>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
     st.subheader("Notifications from Faculty Mentors")
     if notifications_df.empty:
@@ -251,15 +297,15 @@ def _student_followups_notices(followups_df: pd.DataFrame, notifications_df: pd.
                             db.mark_notification_read(n["id"])
                             st.rerun()
 
-    st.markdown("---")
     st.subheader("Scheduled Follow-up & Counselling Notices")
     if followups_df.empty:
         st.info("No follow-up meetings or notices recorded for your USN.")
     else:
-        st.dataframe(
-            followups_df[
-                ["followup_date", "action_type", "status", "next_followup_date", "assigned_teacher_name", "remarks"]
-            ],
-            use_container_width=True,
-            hide_index=True,
-        )
+        with st.container(border=True):
+            st.dataframe(
+                followups_df[
+                    ["followup_date", "action_type", "status", "next_followup_date", "assigned_teacher_name", "remarks"]
+                ],
+                use_container_width=True,
+                hide_index=True,
+            )
