@@ -11,15 +11,18 @@ from modules import risk_engine as risk_mod
 
 def render_student_portal(student_profile: Dict[str, Any]) -> None:
     cls = student_profile.get("classes") or {}
-    class_label = f"{cls.get('grade_name', '')} - {cls.get('section', '')}".strip(" -")
+    branch = student_profile.get("branch") or cls.get("grade_name", "")
+    sem = student_profile.get("semester")
+    sem_label = f"Sem {sem}" if sem else cls.get("section", "")
+    class_label = f"{branch} - {sem_label}".strip(" -")
 
     st.sidebar.markdown(
         f"""
         <div class="sidebar-user-card">
-            <div style="font-size:0.75rem;text-transform:uppercase;color:#64748B;font-weight:700;">Student Portal</div>
+            <div style="font-size:0.75rem;text-transform:uppercase;color:#64748B;font-weight:700;">VTU Student Portal</div>
             <div style="font-size:1.05rem;font-weight:700;color:#0F172A;margin-top:2px;">{student_profile['full_name']}</div>
-            <div style="font-size:0.82rem;color:#475569;">Adm No: {student_profile['admission_number']}</div>
-            <div style="font-size:0.82rem;color:#475569;">Class: {class_label}</div>
+            <div style="font-size:0.82rem;color:#475569;">USN: {student_profile['admission_number']}</div>
+            <div style="font-size:0.82rem;color:#475569;">Branch/Sem: {class_label}</div>
         </div>
         """,
         unsafe_allow_html=True,
@@ -38,8 +41,8 @@ def render_student_portal(student_profile: Dict[str, Any]) -> None:
     holidays_df = db.fetch_holidays()
     raw_att_df = db.fetch_attendance(student_id=sid)
     working_att = att_mod.filter_working_attendance(raw_att_df, holidays_df)
-    metrics = att_mod.calculate_student_metrics(working_att, settings)
-    risk = risk_mod.evaluate_student_risk(metrics, settings)
+    metrics = att_mod.calculate_student_metrics(working_att, settings, student_profile)
+    risk = risk_mod.evaluate_student_risk(metrics, settings, student_profile)
 
     saved_risk_df = db.fetch_risk_assessments(student_id=sid)
     effective_risk = risk["computed_risk_level"]
@@ -69,7 +72,7 @@ def _student_overview(
 ) -> None:
     st.title(f"Welcome, {student_profile['full_name']}")
     st.caption(
-        f"{settings['school_name']} | Admission No: {student_profile['admission_number']} | Class: {class_label}"
+        f"{settings['school_name']} | VTU USN: {student_profile['admission_number']} | {class_label}"
     )
 
     threshold = settings["eligibility_threshold"]
@@ -79,7 +82,7 @@ def _student_overview(
         st.info("No working-day attendance records have been posted yet.")
     elif metrics["eligible"]:
         st.success(
-            f"Attendance Status: **ELIGIBLE** — Your attendance is **{pct:.1f}%**, meeting the **{threshold:.0f}%** requirement."
+            f"VTU Attendance Status: **ELIGIBLE** — Your attendance is **{pct:.1f}%**, meeting the **{threshold:.0f}%** requirement."
         )
     else:
         needed = metrics["classes_needed_for_threshold"]
@@ -112,7 +115,7 @@ def _student_overview(
             f"""<div class="kpi-card" style="border-top:4px solid #1E40AF;">
             <div class="kpi-title">Working Days</div>
             <div class="kpi-value">{metrics['total_working_days']}</div>
-            <div class="kpi-sub">Recorded school days</div></div>""",
+            <div class="kpi-sub">Recorded classes</div></div>""",
             unsafe_allow_html=True,
         )
     with c3:
@@ -120,7 +123,7 @@ def _student_overview(
             f"""<div class="kpi-card" style="border-top:4px solid #16A34A;">
             <div class="kpi-title">Present Days</div>
             <div class="kpi-value">{metrics['present_days']}</div>
-            <div class="kpi-sub">Attended on time</div></div>""",
+            <div class="kpi-sub">Classes attended</div></div>""",
             unsafe_allow_html=True,
         )
     with c4:
@@ -136,11 +139,20 @@ def _student_overview(
         badge_fg = RISK_COLORS.get(effective_risk, "#0F172A")
         st.markdown(
             f"""<div class="kpi-card" style="border-top:4px solid {badge_fg};background:{badge_bg};">
-            <div class="kpi-title">Standing</div>
+            <div class="kpi-title">Risk Standing</div>
             <div class="kpi-value" style="color:{badge_fg};font-size:1.5rem;">{effective_risk}</div>
-            <div class="kpi-sub">Late days: {metrics['late_days']}</div></div>""",
+            <div class="kpi-sub">Late arrivals: {metrics['late_days']}</div></div>""",
             unsafe_allow_html=True,
         )
+
+    ia_val = student_profile.get("ia_average")
+    asg_val = student_profile.get("assignment_completion")
+    if ia_val is not None or asg_val is not None:
+        a1, a2 = st.columns(2)
+        if ia_val is not None:
+            a1.metric("Internal Assessment (IA) Average", f"{float(ia_val):.1f} / 100")
+        if asg_val is not None:
+            a2.metric("Assignment Completion", f"{float(asg_val):.1f}%")
 
     st.markdown("---")
     col_l, col_r = st.columns([2, 1])
@@ -148,7 +160,7 @@ def _student_overview(
         st.subheader("Monthly Attendance Trend")
         monthly_df = att_mod.build_monthly_summary(working_att, settings)
         if monthly_df.empty:
-            st.info("No monthly chart data available yet.")
+            st.info("Cohort baseline loaded. Daily monthly breakdown will populate as new daily sessions are marked.")
         else:
             fig = px.bar(
                 monthly_df,
@@ -182,7 +194,7 @@ def _student_overview(
         fig_p.update_layout(height=320, margin=dict(l=10, r=10, t=20, b=10))
         st.plotly_chart(fig_p, use_container_width=True)
 
-    st.subheader("Attendance Status Summary")
+    st.subheader("Attendance & Eligibility Factors")
     for r in reasons:
         st.write(f"- {r}")
 
@@ -195,7 +207,7 @@ def _student_overview(
 def _student_history(settings: Dict[str, Any], working_att: pd.DataFrame) -> None:
     st.title("Monthly & Daily Attendance History")
     if working_att.empty:
-        st.info("No attendance records available.")
+        st.info("No daily attendance entries logged yet (only semester baseline summary is active).")
         return
 
     st.subheader("Monthly Summary")
@@ -220,7 +232,7 @@ def _student_history(settings: Dict[str, Any], working_att: pd.DataFrame) -> Non
 def _student_followups_notices(followups_df: pd.DataFrame, notifications_df: pd.DataFrame) -> None:
     st.title("Teacher Follow-ups & Notifications")
 
-    st.subheader("Notifications from Teachers")
+    st.subheader("Notifications from Faculty Mentors")
     if notifications_df.empty:
         st.info("No notifications at this time.")
     else:
@@ -242,7 +254,7 @@ def _student_followups_notices(followups_df: pd.DataFrame, notifications_df: pd.
     st.markdown("---")
     st.subheader("Scheduled Follow-up & Counselling Notices")
     if followups_df.empty:
-        st.info("No follow-up meetings or notices recorded for your profile.")
+        st.info("No follow-up meetings or notices recorded for your USN.")
     else:
         st.dataframe(
             followups_df[

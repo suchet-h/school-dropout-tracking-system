@@ -70,7 +70,7 @@ def render_teacher_portal(teacher: Dict[str, Any]) -> None:
     st.sidebar.markdown(
         f"""
         <div class="sidebar-user-card">
-            <div style="font-size:0.75rem;text-transform:uppercase;color:#64748B;font-weight:700;">Teacher Portal</div>
+            <div style="font-size:0.75rem;text-transform:uppercase;color:#64748B;font-weight:700;">Faculty Mentor Portal</div>
             <div style="font-size:1.05rem;font-weight:700;color:#0F172A;margin-top:2px;">{teacher['full_name']}</div>
             <div style="font-size:0.82rem;color:#475569;">ID: {teacher['employee_id']} | {teacher.get('department') or 'Faculty'}</div>
         </div>
@@ -83,12 +83,12 @@ def render_teacher_portal(teacher: Dict[str, Any]) -> None:
         [
             "Dashboard Overview",
             "Daily & Bulk Attendance",
-            "Student Management",
+            "Student Management (VTU USN)",
             "Dropout Risk & Alerts",
             "Follow-ups & Interventions",
-            "Excel Import & Export",
+            "VTU Dataset & Excel Import/Export",
             "Reports & Audit Trail",
-            "Classes & Academic Settings",
+            "Branches & Academic Settings",
         ],
     )
 
@@ -113,18 +113,18 @@ def render_teacher_portal(teacher: Dict[str, Any]) -> None:
         _page_overview(settings, classes_df, students_df, attendance_df, holidays_df, analytics_df, followups_df)
     elif nav == "Daily & Bulk Attendance":
         _page_attendance(teacher, settings, classes_df, students_df, attendance_df, holidays_df)
-    elif nav == "Student Management":
+    elif nav == "Student Management (VTU USN)":
         _page_students(classes_df, students_df, analytics_df, followups_df)
     elif nav == "Dropout Risk & Alerts":
         _sync_risk_table(analytics_df, risk_overrides_df)
         _page_risk_alerts(teacher, settings, analytics_df)
     elif nav == "Follow-ups & Interventions":
         _page_followups(teacher, analytics_df, followups_df, teachers_df)
-    elif nav == "Excel Import & Export":
-        _page_excel(teacher, students_df, holidays_df, analytics_df, attendance_df)
+    elif nav == "VTU Dataset & Excel Import/Export":
+        _page_excel(teacher, settings, students_df, holidays_df, analytics_df, attendance_df)
     elif nav == "Reports & Audit Trail":
         _page_reports_audit(settings, classes_df, analytics_df, attendance_df, holidays_df, followups_df)
-    elif nav == "Classes & Academic Settings":
+    elif nav == "Branches & Academic Settings":
         _page_settings(teacher, settings, classes_df, holidays_df)
 
 
@@ -137,13 +137,13 @@ def _page_overview(
     analytics_df: pd.DataFrame,
     followups_df: pd.DataFrame,
 ) -> None:
-    st.title("Teacher Administrative Dashboard")
+    st.title("Faculty Mentor Dashboard")
     st.caption(
-        f"{settings['school_name']} | Academic Year: {settings['academic_year']} | Eligibility Threshold: {settings['eligibility_threshold']:.0f}%"
+        f"{settings['school_name']} | Academic Year: {settings['academic_year']} | VTU Eligibility: {settings['eligibility_threshold']:.0f}%"
     )
 
     if analytics_df.empty:
-        st.info("No student records found yet. Add students in Student Management to begin tracking.")
+        st.info("No student records found yet. Add students or import your VTU CSV/Excel dataset.")
         return
 
     active_df = analytics_df[analytics_df["enrollment_status"] == "Active"]
@@ -158,13 +158,13 @@ def _page_overview(
 
     c1, c2, c3, c4, c5 = st.columns(5)
     with c1:
-        _render_kpi_card("Enrolled Students", str(total_students), "Active profiles", "#1E40AF")
+        _render_kpi_card("Enrolled Students", str(total_students), "Active VTU USNs", "#1E40AF")
     with c2:
         _render_kpi_card("Avg Attendance", f"{avg_att:.1f}%", f"Target: {settings['eligibility_threshold']:.0f}%", "#0284C7")
     with c3:
-        _render_kpi_card("Meeting >= 75%", str(meeting_cnt), "Eligible students", "#16A34A")
+        _render_kpi_card("Eligible >= 75%", str(meeting_cnt), "Meeting VTU mandate", "#16A34A")
     with c4:
-        _render_kpi_card("Below Threshold", str(below_cnt), "Needs attention", "#EA580C")
+        _render_kpi_card("Not Eligible", str(below_cnt), "Below 75% threshold", "#EA580C")
     with c5:
         _render_kpi_card("Risk Alerts", f"{crit_cnt} / {risk_cnt} / {warn_cnt}", "Critical / At Risk / Warn", "#DC2626")
 
@@ -180,7 +180,7 @@ def _page_overview(
     )
     if crit_cnt > 0 or not overdue_fu.empty:
         st.warning(
-            f"Action Required: **{crit_cnt} Critical** risk student(s), **{risk_cnt} At Risk** student(s), and **{len(overdue_fu)} overdue follow-up(s)** require immediate teacher review."
+            f"Action Required: **{crit_cnt} Critical** risk student(s), **{risk_cnt} At Risk** student(s), and **{len(overdue_fu)} overdue follow-up(s)** require mentor review."
         )
 
     st.markdown("---")
@@ -194,7 +194,7 @@ def _page_overview(
         )
         daily_df = att_mod.build_daily_trend(working_att, settings)
         if daily_df.empty:
-            st.info("No attendance data available for trends.")
+            st.info("Daily trend charts populate as daily class sessions are marked (cohort baseline active).")
         else:
             if granularity == "Daily":
                 fig = px.line(daily_df, x="Date", y="Attendance %", markers=True, template="plotly_white")
@@ -242,7 +242,7 @@ def _page_overview(
 
     c_left, c_right = st.columns(2)
     with c_left:
-        st.subheader("Class-wise Attendance Comparison")
+        st.subheader("Branch / Semester Attendance Comparison")
         cls_agg = (
             active_df.groupby("class_label", as_index=False)
             .agg(Avg_Attendance=("attendance_pct", "mean"), Students=("student_id", "count"))
@@ -319,13 +319,13 @@ def _page_overview(
             )
 
     st.markdown("---")
-    st.subheader("Searchable & Filterable Student Directory")
+    st.subheader("Searchable & Filterable VTU Student Directory")
     f1, f2, f3 = st.columns([2, 1, 1])
     with f1:
-        search_q = st.text_input("Search by Name or Admission Number", key="ov_search")
+        search_q = st.text_input("Search by Name or VTU USN", key="ov_search")
     with f2:
-        class_opts = ["All Classes"] + sorted(active_df["class_label"].unique().tolist())
-        sel_cls = st.selectbox("Filter by Class", class_opts, key="ov_cls")
+        class_opts = ["All Branches/Sem"] + sorted(active_df["class_label"].unique().tolist())
+        sel_cls = st.selectbox("Filter by Branch & Sem", class_opts, key="ov_cls")
     with f3:
         risk_opts = ["All Risk Levels"] + RISK_LEVELS
         sel_risk = st.selectbox("Filter by Risk", risk_opts, key="ov_risk")
@@ -334,10 +334,10 @@ def _page_overview(
     if search_q:
         q = search_q.strip().lower()
         filtered = filtered[
-            filtered["full_name"].str.lower().str.contains(q)
-            | filtered["admission_number"].str.lower().str.contains(q)
+            filtered["full_name"].str.lower().str.contains(q, na=False)
+            | filtered["admission_number"].str.lower().str.contains(q, na=False)
         ]
-    if sel_cls != "All Classes":
+    if sel_cls != "All Branches/Sem":
         filtered = filtered[filtered["class_label"] == sel_cls]
     if sel_risk != "All Risk Levels":
         filtered = filtered[filtered["effective_risk_level"] == sel_risk]
@@ -349,7 +349,6 @@ def _page_overview(
         "total_working_days",
         "present_days",
         "absent_days",
-        "late_days",
         "attendance_pct",
         "consecutive_absences",
         "effective_risk_level",
@@ -360,7 +359,7 @@ def _page_overview(
     st.subheader("Recent Attendance System Activity")
     audit_df = db.fetch_attendance_audit_log(limit=12)
     if audit_df.empty:
-        st.info("No recent attendance modifications logged.")
+        st.info("No recent daily attendance modifications logged yet.")
     else:
         st.dataframe(
             audit_df[["changed_at", "admission_number", "student_name", "attendance_date", "action_type", "old_status", "new_status", "changed_by_name"]],
@@ -380,11 +379,11 @@ def _page_attendance(
     st.title("Daily & Bulk Attendance Management")
 
     if classes_df.empty or students_df.empty:
-        st.warning("Ensure classes and active students exist before marking attendance.")
+        st.warning("Ensure branches/semesters and active students exist before marking attendance.")
         return
 
     tab_mark, tab_edit, tab_holidays = st.tabs(
-        ["Mark Class Attendance", "Edit Individual Attendance", "Manage Holidays / Non-Working Days"]
+        ["Mark Class Attendance", "Edit Individual Attendance", "Manage Holidays"]
     )
 
     holiday_dates = set()
@@ -395,22 +394,22 @@ def _page_attendance(
         c1, c2 = st.columns([2, 1])
         with c1:
             class_map = {r["class_label"]: r["id"] for _, r in classes_df.iterrows()}
-            sel_class_label = st.selectbox("Select Class & Section", list(class_map.keys()), key="att_cls")
+            sel_class_label = st.selectbox("Select Branch & Semester", list(class_map.keys()), key="att_cls")
             sel_class_id = class_map[sel_class_label]
         with c2:
             att_date = st.date_input("Attendance Date", value=date.today(), max_value=date.today(), key="att_date")
 
         if att_date in holiday_dates:
-            st.error(f"{att_date} is marked as an institutional holiday. Attendance cannot be recorded on holidays.")
+            st.error(f"{att_date} is marked as an institutional holiday.")
         elif att_date.weekday() in (5, 6):
-            st.info(f"{att_date} falls on a weekend. You may still record special-class attendance if needed.")
+            st.info(f"{att_date} falls on a weekend.")
 
         class_students = students_df[
             (students_df["class_id"] == sel_class_id) & (students_df["enrollment_status"] == "Active")
         ].sort_values("admission_number")
 
         if class_students.empty:
-            st.info("No active students found in this class.")
+            st.info("No active students found in this branch/semester.")
         else:
             existing_for_date = pd.DataFrame()
             if not attendance_df.empty:
@@ -421,11 +420,6 @@ def _page_attendance(
                 r["student_id"]: {"status": r["status"], "remarks": r.get("remarks") or ""}
                 for _, r in existing_for_date.iterrows()
             }
-
-            if existing_for_date.empty:
-                st.caption("No records saved yet for this date. Mark attendance below.")
-            else:
-                st.info("Existing records loaded for this class & date. Saving updates will be logged in the audit trail.")
 
             q_col1, _ = st.columns([1, 3])
             with q_col1:
@@ -502,13 +496,13 @@ def _page_attendance(
 
         with st.form("single_att_edit_form"):
             new_status = st.selectbox("Corrected Status", ATTENDANCE_STATUSES, index=ATTENDANCE_STATUSES.index(cur_status))
-            new_remarks = st.text_input("Correction Reason / Remarks", value=cur_rem, placeholder="e.g., Medical certificate verified")
+            new_remarks = st.text_input("Correction Reason / Remarks", value=cur_rem, placeholder="e.g., Medical leave verified")
             save_single = st.form_submit_button("Update Attendance Record", type="primary")
             if save_single:
                 if edit_date in holiday_dates:
                     st.error("Cannot record attendance on a holiday.")
                 elif not new_remarks.strip() and not cur_row.empty and new_status != cur_status:
-                    st.error("Validation error: Please enter a reason/remark when modifying an existing attendance status.")
+                    st.error("Please enter a reason when changing an existing attendance status.")
                 else:
                     db.upsert_attendance_records(
                         [
@@ -525,7 +519,7 @@ def _page_attendance(
                     st.rerun()
 
         if not stu_hist.empty:
-            st.markdown("#### Recent Attendance History for Selected Student")
+            st.markdown("#### Recent Daily Attendance History")
             st.dataframe(
                 stu_hist[["attendance_date", "status", "remarks", "updated_at"]].head(20),
                 use_container_width=True,
@@ -539,7 +533,7 @@ def _page_attendance(
             with hc1:
                 h_date = st.date_input("Holiday Date", value=date.today())
             with hc2:
-                h_title = st.text_input("Holiday Title", placeholder="e.g., Annual Sports Day")
+                h_title = st.text_input("Holiday Title", placeholder="e.g., VTU Convocation Holiday")
             h_desc = st.text_input("Description (optional)")
             if st.form_submit_button("Add Holiday"):
                 if not h_title.strip():
@@ -568,22 +562,22 @@ def _page_students(
     analytics_df: pd.DataFrame,
     followups_df: pd.DataFrame,
 ) -> None:
-    st.title("Student Profile Management")
+    st.title("VTU Student Profile Management")
 
-    tab_dir, tab_add, tab_edit = st.tabs(["Directory & Profile View", "Add New Student", "Edit / Delete Student"])
+    tab_dir, tab_add, tab_edit = st.tabs(["Directory & Profile View", "Add New Student (USN)", "Edit / Delete Student"])
     class_map = {r["class_label"]: r["id"] for _, r in classes_df.iterrows()} if not classes_df.empty else {}
 
     with tab_dir:
         if analytics_df.empty:
             st.info("No students found.")
         else:
-            s_query = st.text_input("Search Student (Name / Admission No.)", key="stu_dir_search")
+            s_query = st.text_input("Search Student (Name / VTU USN)", key="stu_dir_search")
             view_df = analytics_df.copy()
             if s_query:
                 q = s_query.strip().lower()
                 view_df = view_df[
-                    view_df["full_name"].str.lower().str.contains(q)
-                    | view_df["admission_number"].str.lower().str.contains(q)
+                    view_df["full_name"].str.lower().str.contains(q, na=False)
+                    | view_df["admission_number"].str.lower().str.contains(q, na=False)
                 ]
             st.dataframe(
                 view_df[
@@ -606,7 +600,7 @@ def _page_students(
             st.markdown("---")
             st.subheader("Inspect Individual Student Profile")
             prof_opts = {f"{r['admission_number']} — {r['full_name']}": r["student_id"] for _, r in analytics_df.iterrows()}
-            sel_prof = st.selectbox("Select Student", list(prof_opts.keys()), key="stu_prof_sel")
+            sel_prof = st.selectbox("Select Student USN", list(prof_opts.keys()), key="stu_prof_sel")
             sid = prof_opts[sel_prof]
             s_row = analytics_df[analytics_df["student_id"] == sid].iloc[0].to_dict()
 
@@ -633,15 +627,15 @@ def _page_students(
 
     with tab_add:
         if not class_map:
-            st.warning("Create a Class/Section first under Classes & Academic Settings.")
+            st.warning("Create a Branch & Semester first under Branches & Academic Settings.")
         else:
             with st.form("add_student_form"):
                 c1, c2 = st.columns(2)
                 with c1:
-                    adm_no = st.text_input("Unique Admission Number *", placeholder="e.g., ADM2025021")
-                    full_name = st.text_input("Student Full Name *")
-                    cls_label = st.selectbox("Class & Section *", list(class_map.keys()))
-                    stu_email = st.text_input("Student Email (used for Student Portal login)", placeholder="student@demo-school.edu")
+                    adm_no = st.text_input("VTU USN *", placeholder="e.g., 1ZZ23CS045")
+                    full_name = st.text_input("Student Name *")
+                    cls_label = st.selectbox("Branch & Semester *", list(class_map.keys()))
+                    stu_email = st.text_input("Student Email (Portal Login)", placeholder="name@demo-school.edu")
                 with c2:
                     stu_phone = st.text_input("Student Phone")
                     g_name = st.text_input("Parent / Guardian Name *")
@@ -653,11 +647,16 @@ def _page_students(
                         st.error("Please fill all required (*) fields.")
                     else:
                         try:
+                            branch_val = cls_label.split(" - ")[0].strip()
+                            sem_part = cls_label.split(" - ")[-1].replace("Sem", "").strip()
+                            sem_val = int(sem_part) if sem_part.isdigit() else None
                             db.create_student(
                                 {
                                     "admission_number": adm_no.strip().upper(),
                                     "full_name": full_name.strip(),
                                     "class_id": class_map[cls_label],
+                                    "branch": branch_val,
+                                    "semester": sem_val,
                                     "email": stu_email.strip().lower() or None,
                                     "phone": stu_phone.strip() or None,
                                     "guardian_name": g_name.strip(),
@@ -676,7 +675,7 @@ def _page_students(
             st.info("No students to edit.")
         else:
             edit_opts = {f"{r['admission_number']} — {r['full_name']}": r["id"] for _, r in students_df.iterrows()}
-            sel_edit = st.selectbox("Choose Student to Edit or Remove", list(edit_opts.keys()), key="stu_edit_sel")
+            sel_edit = st.selectbox("Choose Student USN to Edit or Remove", list(edit_opts.keys()), key="stu_edit_sel")
             edit_id = edit_opts[sel_edit]
             cur = students_df[students_df["id"] == edit_id].iloc[0]
 
@@ -687,8 +686,8 @@ def _page_students(
                 statuses = ["Active", "Inactive", "Transferred"]
 
                 with ec1:
-                    e_name = st.text_input("Full Name *", value=cur["full_name"])
-                    e_cls = st.selectbox("Class & Section", class_labels, index=cur_cls_idx)
+                    e_name = st.text_input("Student Name *", value=cur["full_name"])
+                    e_cls = st.selectbox("Branch & Semester", class_labels, index=cur_cls_idx)
                     e_email = st.text_input("Student Email", value=cur.get("email") or "")
                     e_status = st.selectbox("Enrollment Status", statuses, index=statuses.index(cur["enrollment_status"]))
                 with ec2:
@@ -736,7 +735,7 @@ def _page_risk_alerts(
 ) -> None:
     st.title("Explainable Dropout Risk Detection & Alerts")
     st.info(
-        "Policy Note: Risk levels are early-warning decision aids for teacher intervention. The system never automatically declares a student a dropout."
+        "Policy Note: Risk levels are early-warning decision aids for mentor intervention. The system never automatically declares a student a dropout."
     )
 
     if analytics_df.empty:
@@ -766,12 +765,12 @@ def _page_risk_alerts(
     )
 
     st.markdown("---")
-    st.subheader("Teacher Risk Review & Manual Override")
+    st.subheader("Faculty Risk Review & Manual Override")
     stu_opts = {
         f"{r['admission_number']} — {r['full_name']} (Current: {r['effective_risk_level']})": r["student_id"]
         for _, r in active_df.iterrows()
     }
-    sel_label = st.selectbox("Select Student to Review / Override", list(stu_opts.keys()), key="ov_stu_sel")
+    sel_label = st.selectbox("Select Student USN to Review / Override", list(stu_opts.keys()), key="ov_stu_sel")
     sid = stu_opts[sel_label]
     row = active_df[active_df["student_id"] == sid].iloc[0]
 
@@ -787,7 +786,7 @@ def _page_risk_alerts(
         ov_reason = st.text_area(
             "Recorded Reason for Override / Review Note *",
             value=row["override_reason"] or "",
-            placeholder="e.g., Verified long-term medical leave with hospital documentation; family in regular contact.",
+            placeholder="e.g., Medical condonation submitted to HOD; family in regular contact.",
         )
         send_alert = st.checkbox("Also send an attendance warning notification to this student's portal")
 
@@ -811,7 +810,7 @@ def _page_risk_alerts(
                     db.create_notification(
                         student_id=sid,
                         title="Attendance Advisory from Mentor",
-                        message=f"Your attendance is currently {row['attendance_pct']:.1f}%. Please contact {teacher['full_name']} for support.",
+                        message=f"Your attendance is currently {row['attendance_pct']:.1f}%. Please meet {teacher['full_name']} for support.",
                         severity=sev,
                         teacher_id=teacher["id"],
                     )
@@ -881,7 +880,7 @@ def _page_followups(
                     action_type = st.selectbox("Intervention Type *", FOLLOWUP_ACTION_TYPES)
                     priority = st.selectbox("Priority *", FOLLOWUP_PRIORITIES, index=1)
                 with fc2:
-                    sel_tch = st.selectbox("Assigned Teacher *", list(tch_opts.keys()))
+                    sel_tch = st.selectbox("Assigned Mentor *", list(tch_opts.keys()))
                     fu_date = st.date_input("Follow-up Date", value=date.today())
                     next_date = st.date_input("Next Scheduled Follow-up", value=date.today() + timedelta(days=5))
 
@@ -953,43 +952,152 @@ def _page_followups(
 
 def _page_excel(
     teacher: Dict[str, Any],
+    settings: Dict[str, Any],
     students_df: pd.DataFrame,
     holidays_df: pd.DataFrame,
     analytics_df: pd.DataFrame,
     attendance_df: pd.DataFrame,
 ) -> None:
-    st.title("Excel Attendance Import & Data Export")
+    st.title("VTU Dataset Cleaner, Excel Import & Data Export")
 
-    col1, col2 = st.columns(2)
-    with col1:
-        st.subheader("1. Import Attendance from Excel (.xlsx)")
+    tab_vtu, tab_daily, tab_export = st.tabs(
+        ["VTU Cohort Dataset Cleaner & Importer", "Daily Attendance Excel Import", "Export Reports"]
+    )
+
+    with tab_vtu:
+        st.subheader("Upload Your VTU / Student Dataset (.csv or .xlsx)")
+        st.caption(
+            "Automatically cleans dirty placeholders ('?', '-', 'Not Available', '%'), removes duplicate USNs, imputes missing Working/Present/Absent counts, classifies risk, and lets you import into Supabase."
+        )
+        vtu_file = st.file_uploader("Upload VTU Cohort CSV or Excel", type=["csv", "xlsx"], key="vtu_cohort_up")
+        if vtu_file is not None:
+            try:
+                clean_df, audit = xl.clean_and_analyze_vtu_dataset(vtu_file, settings)
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("Clean Unique USNs", str(audit["clean_rows"]))
+                m2.metric("Duplicates Removed", str(audit["duplicates_removed"]))
+                m3.metric("Dirty Tokens Fixed", str(audit["dirty_tokens_cleaned"]))
+                m4.metric("Missing Fields Imputed", str(audit["fields_imputed"]))
+
+                c_a, c_b = st.columns(2)
+                with c_a:
+                    br_risk = clean_df.groupby(["Branch", "Risk_Level"], as_index=False).size()
+                    fig_b = px.bar(
+                        br_risk,
+                        x="Branch",
+                        y="size",
+                        color="Risk_Level",
+                        color_discrete_map=RISK_COLORS,
+                        barmode="group",
+                        title="Branch-wise Dropout Risk Breakdown",
+                        template="plotly_white",
+                    )
+                    st.plotly_chart(fig_b, use_container_width=True)
+                with c_b:
+                    fig_s = px.pie(
+                        clean_df,
+                        names="Risk_Level",
+                        color="Risk_Level",
+                        color_discrete_map=RISK_COLORS,
+                        hole=0.45,
+                        title="Cohort Risk Distribution",
+                        template="plotly_white",
+                    )
+                    st.plotly_chart(fig_s, use_container_width=True)
+
+                st.dataframe(clean_df.head(50), use_container_width=True, hide_index=True)
+
+                d1, d2 = st.columns(2)
+                with d1:
+                    st.download_button(
+                        "Download Cleaned & Labeled Dataset (.xlsx)",
+                        data=xl.export_dataframe_to_excel(clean_df, "Cleaned_VTU_Data"),
+                        file_name=f"cleaned_vtu_cohort_{date.today()}.xlsx",
+                        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        use_container_width=True,
+                    )
+                with d2:
+                    st.download_button(
+                        "Download Cleaned & Labeled Dataset (.csv)",
+                        data=clean_df.to_csv(index=False).encode("utf-8"),
+                        file_name=f"cleaned_vtu_cohort_{date.today()}.csv",
+                        mime="text/csv",
+                        use_container_width=True,
+                    )
+
+                st.markdown("---")
+                st.subheader("Sync Selected Cohort Batch to Cloud Database")
+                branches = ["All Branches"] + sorted(clean_df["Branch"].unique().tolist())
+                sel_br = st.selectbox("Filter Branch to Import", branches, key="imp_br")
+                batch_limit = st.slider("Number of USNs to Sync into Supabase", min_value=10, max_value=min(500, len(clean_df)), value=min(50, len(clean_df)))
+
+                imp_df = clean_df if sel_br == "All Branches" else clean_df[clean_df["Branch"] == sel_br]
+                imp_df = imp_df.head(batch_limit)
+
+                if st.button(f"Import {len(imp_df)} VTU Student(s) into Database", type="primary"):
+                    class_pairs = [
+                        (str(r["Branch"]), f"Sem {int(r['Semester'])}", str(r["Academic_Year"]))
+                        for _, r in imp_df.iterrows()
+                    ]
+                    cls_map = db.ensure_vtu_classes(class_pairs)
+                    records = []
+                    for _, r in imp_df.iterrows():
+                        usn = str(r["USN"])
+                        sem_int = int(r["Semester"])
+                        cid = cls_map[(str(r["Branch"]), f"Sem {sem_int}")]
+                        records.append(
+                            {
+                                "admission_number": usn,
+                                "full_name": f"Student {usn[-3:]}",
+                                "class_id": cid,
+                                "branch": str(r["Branch"]),
+                                "semester": sem_int,
+                                "academic_year": str(r["Academic_Year"]),
+                                "guardian_name": f"Guardian ({usn})",
+                                "guardian_phone": "+91-9000000000",
+                                "enrollment_status": "Active",
+                                "vtu_total_days": int(r["Total_Working_Days"]),
+                                "vtu_present_days": int(r["Present_Days"]),
+                                "vtu_absent_days": int(r["Absent_Days"]),
+                                "vtu_consec_absences": int(r["Consecutive_Absence_Days"]),
+                                "vtu_prev_month_pct": None if pd.isna(r["Previous_Month_Attendance_Percentage"]) else float(r["Previous_Month_Attendance_Percentage"]),
+                                "ia_average": None if pd.isna(r["Internal_Assessment_Average"]) else float(r["Internal_Assessment_Average"]),
+                                "assignment_completion": None if pd.isna(r["Assignment_Completion_Percentage"]) else float(r["Assignment_Completion_Percentage"]),
+                                "reported_absence_reason": str(r["Reported_Absence_Reason"]),
+                            }
+                        )
+                    saved_cnt = db.bulk_upsert_vtu_students(records)
+                    st.success(f"Synced {saved_cnt} VTU student records into Supabase!")
+                    st.rerun()
+            except Exception as exc:
+                st.error(f"Could not process dataset: {exc}")
+
+    with tab_daily:
+        st.subheader("Import Daily Attendance Sheet (.xlsx)")
         st.download_button(
-            "Download Sample Excel Template",
+            "Download Daily Attendance Template",
             data=xl.generate_attendance_template(),
-            file_name="attendance_import_template.xlsx",
+            file_name="vtu_daily_attendance_template.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
 
-        uploaded = st.file_uploader("Upload Filled Attendance Excel File", type=["xlsx"])
+        uploaded = st.file_uploader("Upload Filled Daily Attendance Excel", type=["xlsx"], key="daily_xl_up")
         if uploaded is not None:
             valid_rows, err_df = xl.validate_attendance_excel(uploaded, students_df, holidays_df)
             if not err_df.empty:
-                st.error(f"Validation detected {len(err_df)} error(s). Please resolve before importing:")
+                st.error(f"Validation detected {len(err_df)} error(s):")
                 st.dataframe(err_df, use_container_width=True, hide_index=True)
 
             if valid_rows:
                 st.success(f"{len(valid_rows)} valid row(s) ready to import.")
                 st.dataframe(pd.DataFrame(valid_rows).head(15), use_container_width=True, hide_index=True)
-                if err_df.empty:
-                    if st.button("Commit Valid Attendance Import", type="primary"):
-                        count = db.upsert_attendance_records(valid_rows, teacher["id"])
-                        st.success(f"Successfully imported {count} attendance records.")
-                        st.rerun()
-                else:
-                    st.info("Fix all validation errors in your spreadsheet to enable import.")
+                if err_df.empty and st.button("Commit Daily Attendance Import", type="primary"):
+                    count = db.upsert_attendance_records(valid_rows, teacher["id"])
+                    st.success(f"Successfully imported {count} daily attendance records.")
+                    st.rerun()
 
-    with col2:
-        st.subheader("2. Export Student & Attendance Reports")
+    with tab_export:
+        st.subheader("Export Cloud Database Reports")
         if analytics_df.empty:
             st.info("No data available to export.")
         else:
@@ -1010,34 +1118,19 @@ def _page_excel(
             ]
             exp_df = analytics_df[export_cols]
             st.download_button(
-                "Download Student Risk Summary (Excel .xlsx)",
+                "Download VTU Risk Summary (Excel .xlsx)",
                 data=xl.export_dataframe_to_excel(exp_df, "Risk_Summary"),
-                file_name=f"student_risk_summary_{date.today()}.xlsx",
+                file_name=f"vtu_risk_summary_{date.today()}.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
             )
             st.download_button(
-                "Download Student Risk Summary (CSV)",
+                "Download VTU Risk Summary (CSV)",
                 data=exp_df.to_csv(index=False).encode("utf-8"),
-                file_name=f"student_risk_summary_{date.today()}.csv",
+                file_name=f"vtu_risk_summary_{date.today()}.csv",
                 mime="text/csv",
                 use_container_width=True,
             )
-
-            if not attendance_df.empty and not students_df.empty:
-                merged_att = attendance_df.merge(
-                    students_df[["id", "admission_number", "full_name", "class_label"]],
-                    left_on="student_id",
-                    right_on="id",
-                    how="left",
-                )[["attendance_date", "admission_number", "full_name", "class_label", "status", "remarks"]]
-                st.download_button(
-                    "Download Raw Attendance Register (Excel .xlsx)",
-                    data=xl.export_dataframe_to_excel(merged_att, "Attendance_Log"),
-                    file_name=f"attendance_register_{date.today()}.xlsx",
-                    mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                    use_container_width=True,
-                )
 
 
 def _page_reports_audit(
@@ -1063,7 +1156,7 @@ def _page_reports_audit(
             f"{r['admission_number']} — {r['full_name']} ({r['class_label']})": r["student_id"]
             for _, r in analytics_df.iterrows()
         }
-        sel_stu = st.selectbox("Select Student", list(stu_opts.keys()), key="pdf_stu_sel")
+        sel_stu = st.selectbox("Select Student USN", list(stu_opts.keys()), key="pdf_stu_sel")
         sid = stu_opts[sel_stu]
         s_row = analytics_df[analytics_df["student_id"] == sid].iloc[0].to_dict()
         stu_att = working_att[working_att["student_id"] == sid] if not working_att.empty else pd.DataFrame()
@@ -1074,23 +1167,23 @@ def _page_reports_audit(
         st.download_button(
             "Download Individual Student PDF",
             data=pdf_bytes,
-            file_name=f"student_report_{s_row['admission_number']}.pdf",
+            file_name=f"vtu_report_{s_row['admission_number']}.pdf",
             mime="application/pdf",
             type="primary",
             use_container_width=True,
         )
 
     with c2:
-        st.subheader("Class-wise Attendance Summary PDF")
-        cls_opts = ["All Classes"] + (classes_df["class_label"].tolist() if not classes_df.empty else [])
+        st.subheader("Branch / Semester Summary PDF")
+        cls_opts = ["All Branches/Sem"] + (classes_df["class_label"].tolist() if not classes_df.empty else [])
         sel_cls = st.selectbox("Select Scope", cls_opts, key="pdf_cls_sel")
-        sub_df = analytics_df if sel_cls == "All Classes" else analytics_df[analytics_df["class_label"] == sel_cls]
+        sub_df = analytics_df if sel_cls == "All Branches/Sem" else analytics_df[analytics_df["class_label"] == sel_cls]
 
         cls_pdf = pdf.generate_class_pdf_report(sel_cls, sub_df, settings)
         st.download_button(
-            "Download Class Summary PDF",
+            "Download Branch Summary PDF",
             data=cls_pdf,
-            file_name=f"class_summary_{sel_cls.replace(' ', '_')}.pdf",
+            file_name=f"branch_summary_{sel_cls.replace(' ', '_')}.pdf",
             mime="application/pdf",
             type="primary",
             use_container_width=True,
@@ -1100,7 +1193,7 @@ def _page_reports_audit(
     st.subheader("Full Attendance Change Audit Trail")
     audit_df = db.fetch_attendance_audit_log(limit=100)
     if audit_df.empty:
-        st.info("No audit entries recorded.")
+        st.info("No daily audit entries recorded yet.")
     else:
         st.dataframe(
             audit_df[
@@ -1126,17 +1219,17 @@ def _page_settings(
     classes_df: pd.DataFrame,
     holidays_df: pd.DataFrame,
 ) -> None:
-    st.title("Classes, Sections & Threshold Configuration")
+    st.title("Branches, Semesters & Threshold Configuration")
 
-    tab_thresh, tab_cls = st.tabs(["Risk & Eligibility Thresholds", "Manage Classes & Sections"])
+    tab_thresh, tab_cls = st.tabs(["Risk & Eligibility Thresholds", "Manage Branches & Semesters"])
 
     with tab_thresh:
         with st.form("academic_settings_form"):
             sc1, sc2 = st.columns(2)
             with sc1:
-                school_name = st.text_input("School Name", value=settings["school_name"])
+                school_name = st.text_input("Institution Name", value=settings["school_name"])
                 acad_year = st.text_input("Academic Year", value=settings["academic_year"])
-                elig_thr = st.number_input("Eligibility Threshold (%)", min_value=50.0, max_value=95.0, value=float(settings["eligibility_threshold"]), step=1.0)
+                elig_thr = st.number_input("VTU Eligibility Threshold (%)", min_value=50.0, max_value=95.0, value=float(settings["eligibility_threshold"]), step=1.0)
                 warn_thr = st.number_input("Warning Threshold (%)", min_value=50.0, max_value=98.0, value=float(settings["warning_threshold"]), step=1.0)
                 crit_thr = st.number_input("Critical Threshold (%)", min_value=20.0, max_value=80.0, value=float(settings["critical_threshold"]), step=1.0)
             with sc2:
@@ -1163,25 +1256,25 @@ def _page_settings(
                             "late_counts_as_present": late_pres,
                         },
                     )
-                    st.success("Academic settings saved. All dashboards recalculated automatically.")
+                    st.success("Academic settings saved.")
                     st.rerun()
 
     with tab_cls:
         with st.form("add_class_form"):
             cc1, cc2, cc3 = st.columns(3)
             with cc1:
-                g_name = st.text_input("Grade / Class *", placeholder="e.g., Grade 9")
+                g_name = st.text_input("Branch *", placeholder="e.g., AIML")
             with cc2:
-                sec = st.text_input("Section *", placeholder="e.g., A")
+                sec = st.text_input("Semester *", placeholder="e.g., Sem 4")
             with cc3:
-                room = st.text_input("Room Number", placeholder="e.g., Room 105")
-            if st.form_submit_button("Add Class / Section", type="primary"):
+                room = st.text_input("Room / Block", placeholder="e.g., Block B - 204")
+            if st.form_submit_button("Add Branch & Semester", type="primary"):
                 if not g_name.strip() or not sec.strip():
-                    st.error("Grade and Section are required.")
+                    st.error("Branch and Semester are required.")
                 else:
                     try:
-                        db.create_class(g_name, sec, settings["academic_year"], room)
-                        st.success(f"Added {g_name} - {sec}")
+                        db.create_class(g_name.upper(), sec, settings["academic_year"], room)
+                        st.success(f"Added {g_name.upper()} - {sec}")
                         st.rerun()
                     except Exception as exc:
                         st.error(f"Could not create class: {exc}")

@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 import pandas as pd
 from config.settings import DEFAULT_SETTINGS
 from modules.auth import get_authenticated_client
@@ -50,6 +50,35 @@ def create_class(grade_name: str, section: str, academic_year: str, room_number:
             "room_number": room_number.strip() or None,
         }
     ).execute()
+
+
+def ensure_vtu_classes(pairs: List[Tuple[str, str, str]]) -> Dict[Tuple[str, str], str]:
+    client = get_authenticated_client()
+    existing_df = fetch_classes()
+    class_map: Dict[Tuple[str, str], str] = {}
+    if not existing_df.empty:
+        for _, r in existing_df.iterrows():
+            class_map[(str(r["grade_name"]), str(r["section"]))] = r["id"]
+
+    to_insert = []
+    seen = set()
+    for branch, sem_label, acad_yr in pairs:
+        key = (branch, sem_label)
+        if key not in class_map and key not in seen:
+            seen.add(key)
+            to_insert.append(
+                {
+                    "grade_name": branch,
+                    "section": sem_label,
+                    "academic_year": acad_yr or "2025-26",
+                }
+            )
+    if to_insert:
+        client.table("classes").upsert(to_insert, on_conflict="grade_name,section,academic_year").execute()
+        refreshed = fetch_classes()
+        for _, r in refreshed.iterrows():
+            class_map[(str(r["grade_name"]), str(r["section"]))] = r["id"]
+    return class_map
 
 
 def fetch_holidays() -> pd.DataFrame:
@@ -104,6 +133,19 @@ def fetch_students(class_id: Optional[str] = None, active_only: bool = False) ->
 def create_student(payload: Dict[str, Any]) -> None:
     client = get_authenticated_client()
     client.table("students").insert(payload).execute()
+
+
+def bulk_upsert_vtu_students(records: List[Dict[str, Any]]) -> int:
+    if not records:
+        return 0
+    client = get_authenticated_client()
+    batch_size = 100
+    total = 0
+    for i in range(0, len(records), batch_size):
+        batch = records[i : i + batch_size]
+        client.table("students").upsert(batch, on_conflict="admission_number").execute()
+        total += len(batch)
+    return total
 
 
 def update_student(student_id: str, payload: Dict[str, Any]) -> None:

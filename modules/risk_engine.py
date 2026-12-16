@@ -1,9 +1,13 @@
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 import pandas as pd
 from modules.attendance import calculate_student_metrics, filter_working_attendance
 
 
-def evaluate_student_risk(metrics: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
+def evaluate_student_risk(
+    metrics: Dict[str, Any],
+    settings: Dict[str, Any],
+    student_row: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
     total_days = metrics["total_working_days"]
     pct = metrics["attendance_pct"]
     consec = metrics["consecutive_absences"]
@@ -31,7 +35,7 @@ def evaluate_student_risk(metrics: Dict[str, Any], settings: Dict[str, Any]) -> 
         reasons.append(f"Overall attendance ({pct:.1f}%) is critically below {crit_thr:.0f}%.")
     elif pct < elig_thr:
         is_at_risk = True
-        reasons.append(f"Overall attendance ({pct:.1f}%) is below the {elig_thr:.0f}% eligibility threshold.")
+        reasons.append(f"Overall attendance ({pct:.1f}%) is below the {elig_thr:.0f}% VTU eligibility threshold.")
     elif pct < warn_thr:
         is_warning = True
         reasons.append(f"Overall attendance ({pct:.1f}%) is approaching the {elig_thr:.0f}% threshold.")
@@ -45,11 +49,27 @@ def evaluate_student_risk(metrics: Dict[str, Any], settings: Dict[str, Any]) -> 
 
     if declining:
         is_warning = True
-        reasons.append(f"Declining monthly attendance trend (dropped by {drop_pct:.1f}% vs previous month).")
+        reasons.append(f"Declining attendance trend (dropped by {drop_pct:.1f}% vs previous month).")
 
     if absent_days >= rep_abs:
         is_warning = True
         reasons.append(f"Repeated absenteeism ({absent_days} total absent days recorded).")
+
+    if student_row:
+        ia_val = student_row.get("ia_average")
+        asg_val = student_row.get("assignment_completion")
+        try:
+            if ia_val is not None and pd.notna(ia_val) and float(ia_val) < 40.0:
+                is_warning = True
+                reasons.append(f"Low Internal Assessment average ({float(ia_val):.1f}/100 < 40).")
+        except Exception:
+            pass
+        try:
+            if asg_val is not None and pd.notna(asg_val) and float(asg_val) < 60.0:
+                is_warning = True
+                reasons.append(f"Low assignment completion ({float(asg_val):.1f}% < 60%).")
+        except Exception:
+            pass
 
     if is_critical:
         level = "Critical"
@@ -59,7 +79,7 @@ def evaluate_student_risk(metrics: Dict[str, Any], settings: Dict[str, Any]) -> 
         level = "Warning"
     else:
         level = "Safe"
-        reasons.append(f"Attendance ({pct:.1f}%) meets eligibility requirement with stable trend.")
+        reasons.append(f"Attendance ({pct:.1f}%) meets VTU eligibility requirement with stable trend.")
 
     return {"computed_risk_level": level, "reasons": reasons}
 
@@ -82,10 +102,11 @@ def build_school_analytics_table(
 
     records = []
     for _, stu in students_df.iterrows():
+        stu_dict = stu.to_dict()
         sid = stu["id"]
         stu_att = working_att[working_att["student_id"] == sid] if not working_att.empty else pd.DataFrame()
-        metrics = calculate_student_metrics(stu_att, settings)
-        risk = evaluate_student_risk(metrics, settings)
+        metrics = calculate_student_metrics(stu_att, settings, stu_dict)
+        risk = evaluate_student_risk(metrics, settings, stu_dict)
 
         ov = override_map.get(sid, {})
         override_level = ov.get("override_risk_level")
@@ -102,6 +123,11 @@ def build_school_analytics_table(
                 "full_name": stu["full_name"],
                 "class_id": stu["class_id"],
                 "class_label": stu.get("class_label", ""),
+                "branch": stu.get("branch") or stu.get("grade_name", ""),
+                "semester": stu.get("semester") or "",
+                "ia_average": stu.get("ia_average"),
+                "assignment_completion": stu.get("assignment_completion"),
+                "reported_absence_reason": stu.get("reported_absence_reason") or "",
                 "email": stu.get("email", ""),
                 "phone": stu.get("phone", ""),
                 "guardian_name": stu.get("guardian_name", ""),

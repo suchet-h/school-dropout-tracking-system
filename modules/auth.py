@@ -4,10 +4,23 @@ from supabase import Client, create_client
 from config.settings import SUPABASE_ANON_KEY, SUPABASE_URL
 
 
+def normalize_login_email(raw_email: str) -> str:
+    """Allow short login IDs like 'aarav', 'aarav@demo-school', or full email."""
+    email = raw_email.strip().lower()
+    if not email:
+        return ""
+    if "@" not in email:
+        return f"{email}@demo-school.edu"
+    local, domain = email.split("@", 1)
+    if "." not in domain:
+        return f"{local}@{domain}.edu"
+    return email
+
+
 def create_base_client() -> Client:
     if not SUPABASE_URL or not SUPABASE_ANON_KEY:
         raise RuntimeError(
-            "Missing SUPABASE_URL or SUPABASE_ANON_KEY. Configure .streamlit/secrets.toml or environment variables."
+            "Missing SUPABASE_URL or SUPABASE_ANON_KEY. Configure .streamlit/secrets.toml or Streamlit Cloud Secrets."
         )
     return create_client(SUPABASE_URL, SUPABASE_ANON_KEY)
 
@@ -33,15 +46,15 @@ def get_authenticated_client() -> Client:
 
 
 def login_with_role(email: str, password: str, selected_role: str) -> Tuple[bool, str]:
-    email = email.strip().lower()
+    email = normalize_login_email(email)
     if not email or not password:
-        return False, "Please enter both email and password."
+        return False, "Please enter both email/ID and password."
 
     try:
         client = create_base_client()
         auth_resp = client.auth.sign_in_with_password({"email": email, "password": password})
         if not auth_resp or not auth_resp.user or not auth_resp.session:
-            return False, "Invalid email or password."
+            return False, "Invalid credentials."
 
         user_id = auth_resp.user.id
         access_token = auth_resp.session.access_token
@@ -63,7 +76,7 @@ def login_with_role(email: str, password: str, selected_role: str) -> Tuple[bool
                     pass
                 return (
                     False,
-                    "Access denied: This account is not registered as an active Teacher. Please use the Student Login portal.",
+                    "Access denied: This account is not registered as an active Teacher. Please choose Student Portal.",
                 )
             profile = res.data[0]
         elif selected_role == "student":
@@ -80,7 +93,7 @@ def login_with_role(email: str, password: str, selected_role: str) -> Tuple[bool
                     pass
                 return (
                     False,
-                    "Access denied: This account is not linked to a Student profile. Please use the Teacher Login portal.",
+                    "Access denied: This account is not linked to a Student USN. Please choose Teacher Portal.",
                 )
             profile = res.data[0]
             if profile.get("enrollment_status") != "Active":
@@ -90,7 +103,7 @@ def login_with_role(email: str, password: str, selected_role: str) -> Tuple[bool
                     pass
                 return (
                     False,
-                    f"Account access restricted: Student status is '{profile.get('enrollment_status')}'. Contact your school administrator.",
+                    f"Account access restricted: Student status is '{profile.get('enrollment_status')}'.",
                 )
         else:
             return False, "Invalid login role selected."
@@ -107,7 +120,7 @@ def login_with_role(email: str, password: str, selected_role: str) -> Tuple[bool
     except Exception as exc:
         err_msg = str(exc)
         if "Invalid login credentials" in err_msg:
-            return False, "Invalid email or password."
+            return False, "Invalid ID/email or password."
         return False, f"Authentication error: {err_msg}"
 
 
