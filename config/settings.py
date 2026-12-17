@@ -16,6 +16,7 @@ def get_secret(key: str, default: str = "") -> str:
 
 SUPABASE_URL = get_secret("SUPABASE_URL")
 SUPABASE_ANON_KEY = get_secret("SUPABASE_ANON_KEY")
+MAKER_EMAIL = get_secret("MAKER_EMAIL").strip().lower()
 
 APP_TITLE = "EduGuard — School Dropout Tracking & Follow-up System"
 APP_SUBTITLE = "Early Warning, Attendance Analytics & Student Intervention Platform"

@@ -106,12 +106,15 @@ Provisioned a cloud PostgreSQL database on **Supabase** with **10 normalized rel
 
 ```text
 school-dropout-tracking-system/
+├── .gitignore                     # Excludes local environments, secrets & exports
 ├── app.py                        # ERP Split-Screen Login, Theme Switcher & Portal Router
 ├── requirements.txt              # Python package dependencies
 ├── README.md                     # Complete documentation & build steps
 ├── config/
+│   ├── __init__.py
 │   └── settings.py               # Thresholds, risk colors & secrets loader
 ├── modules/
+│   ├── __init__.py
 │   ├── auth.py                   # Supabase Auth, short-ID normalization & role enforcement
 │   ├── database.py               # RLS-scoped PostgreSQL CRUD & batch VTU upsert
 │   ├── attendance.py             # Attendance %, streaks, monthly trends & recovery calculator
@@ -123,6 +126,12 @@ school-dropout-tracking-system/
 │   └── student_dashboard.py      # Read-only Student Self-Service Portal UI
 ├── data/
 │   └── sample_attendance_import.csv
+├── scripts/
+│   └── create_demo_users.py
+├── sql/
+│   ├── 01_schema.sql
+│   ├── 02_rls_policies.sql
+│   └── 03_seed_data.sql
 └── .streamlit/
     ├── config.toml               # Base theme configuration
     └── secrets.toml.example      # Secrets template
